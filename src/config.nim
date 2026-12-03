@@ -1,13 +1,13 @@
-import std/[os, strutils, strformat, posix, tables]
+import std/[os, strutils, strformat, terminal, tables]
 import nap
 
-let version = "5.1.0"
+let version = "6.0.0"
 
 type Config* = ref object
   path*: string
   just_dirs*: bool
   just_files*: bool
-  just_execs*: bool  
+  just_execs*: bool
   absolute*: bool
   filter*: string
   list*: bool
@@ -27,6 +27,7 @@ type Config* = ref object
   permissions*: bool
   tree*: bool
   exclude*: seq[string]
+  default_exclude*: seq[string]
   max_width*: int
   output*: string
   reverse*: bool
@@ -35,7 +36,7 @@ type Config* = ref object
   mix_files*: bool
   no_format*: bool
   no_hidden*: bool
-  
+
   # Set automatically
   piped*: bool
 
@@ -53,7 +54,7 @@ proc get_config*() =
     path = add_arg(name="path", kind="argument", value="", help="Path to a directory")
     just_dirs = add_arg(name="dirs", kind="flag", help="Just show directories", alt="1")
     just_files = add_arg(name="files", kind="flag", help="Just show files", alt="2")
-    just_execs = add_arg(name="execs", kind="flag", help="Just show executables", alt="3")    
+    just_execs = add_arg(name="execs", kind="flag", help="Just show executables", alt="3")
     absolute = add_arg(name="absolute", kind="flag", help="Use absolute paths", alt="a")
     filter = add_arg(name="filter", kind="value", help="Filter the list.\nStart with re: to use regex.\nFor instance --filter=re:\\\\d+", alt="f")
     prefix = add_arg(name="prefix", kind="flag", help="Use prefixes like '[F]'", alt="p")
@@ -79,27 +80,35 @@ proc get_config*() =
     mix_files = add_arg(name="mix-files", kind="flag", help="Mix files and executables", alt="M")
     no_format = add_arg(name="no-format", kind="flag", help="Don't color the text", alt="F")
     no_hidden = add_arg(name="no-hidden", kind="flag", help="Don't show hidden files", alt="h")
-  
+
     # Presets
     info = add_arg(name="info", kind="flag", help="Preset to show some information", alt="?")
     allsizesort = add_arg(name="allsizesort", kind="flag", help="Sort files and directories by size", alt="9")
     alldatesort = add_arg(name="alldatesort", kind="flag", help="Sort files and directories by date", alt="0")
 
-  add_header("List directories")
+  add_header("lq - List directories")
   add_header(&"Version: {version}")
+  add_example(title="Tree view with details", content="lq -t -? /path/to/dir\n# Shows directories and files as a tree with sizes and dates")
+  add_example(title="Filter with regex", content="lq -t -f=re:\\.nim$ src\n# Finds matching files in a tree")
+  add_example(title="List executables sorted by size", content="lq -l -3 -z -i /usr/bin")
   add_note("Git Repo: https://github.com/madprops/lq")
 
   parse_args()
 
-  var st: posix.Stat
-  discard posix.fstat(0, st)
+  proc safe_get_int(arg: NapArg, name: string): int =
+    try:
+      let val = arg.get_int()
+      if val < 0: 0 else: val
+    except ValueError:
+      stderr.writeLine(&"Error: Invalid integer value for --{name}: '{arg.value}'")
+      quit(1)
 
   oconf = Config(
-    piped: st.st_mode.S_ISFIFO(),
+    piped: not stdout.isatty(),
     path: path.value,
-    just_dirs: just_dirs.used, 
+    just_dirs: just_dirs.used,
     just_files: just_files.used,
-    just_execs: just_execs.used,    
+    just_execs: just_execs.used,
     absolute: absolute.used,
     filter: filter.value,
     list: list.used,
@@ -117,11 +126,11 @@ proc get_config*() =
     permissions: permissions.used,
     tree: tree.used,
     exclude: exclude.values,
-    max_width: max_width.getInt(),
+    max_width: safe_get_int(max_width, "max-width"),
     output: output.value,
     reverse: reverse.used,
     snippets: snippets.used,
-    snippets_length: snippets_length.getInt(),
+    snippets_length: safe_get_int(snippets_length, "snippets-length"),
     mix_files: mix_files.used,
     no_format: no_format.used,
     no_hidden: no_hidden.used,
@@ -129,17 +138,17 @@ proc get_config*() =
 
   # Path
   oconf.path = fix_path(oconf.path)
-  
+
   if info.used:
     oconf.size = true
     oconf.dirsize = true
     oconf.date = true
     oconf.dirdate = true
-  
+
   if allsizesort.used:
     oconf.sizesort = true
     oconf.dirsizesort = true
-    
+
   if alldatesort.used:
     oconf.datesort = true
     oconf.dirdatesort = true
@@ -162,11 +171,11 @@ proc get_config*() =
   oconf.colors["details"] = @["cyan", "dim"]
   oconf.colors["snippets"] = @["green"]
 
-  # Default directories to exclude
-  oconf.exclude.add(".git")
-  oconf.exclude.add(".svn")
-  oconf.exclude.add(".mypy_cache")
-  oconf.exclude.add("node_modules")
+  # Default directories to exclude from tree traversal
+  oconf.default_exclude.add(".git")
+  oconf.default_exclude.add(".svn")
+  oconf.default_exclude.add(".mypy_cache")
+  oconf.default_exclude.add("node_modules")
 
 proc conf*(): Config =
   return oconf

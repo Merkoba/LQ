@@ -39,14 +39,14 @@
           nap = pkgs.fetchFromGitHub {
             owner = "madprops";
             repo = "nap";
-            rev = "v3.0.0";
-            hash = "sha256-78hzV2izyFz/asyqaoPV+VDDOZU/mxN1WMP5uuXOORE=";
+            rev = "v5.2.0";
+            hash = "sha256-nxke1eOQZgl3kTF5EOnOXTMKd0H7di/cVvIueorXxj4=";
           };
 
         in {
           default = pkgs.buildNimPackage {
             pname = "lq";
-            version = "5.1.0";
+            version = "6.0.0";
             src = ./.;
             buildInputs = [
               nap
@@ -54,7 +54,7 @@
             ];
             nimFlags = [
               "-d:usePcre"
-              "--define:pcreDll:${pcre}/lib/libpcre.so"
+              "--define:pcreDll:${pcre}/lib/libpcre${pkgs.stdenv.hostPlatform.extensions.sharedLibrary}"
             ];
           };
         });

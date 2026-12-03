@@ -1,4 +1,4 @@
-import std/[os, strformat, strutils, times, tables, sugar, sequtils]
+import std/[os, strformat, strutils, times, tables, sugar, sequtils, unicode]
 import config
 import utils
 
@@ -21,20 +21,31 @@ var
   # instead of it getting fetched again
   info_cache = initTable[string, FileInfo]()
 
-proc get_info*(path:string, canfail=false): FileInfo =
+proc get_info*(path:string, canfail=false, follow_symlink=false): FileInfo =
   try:
+    if follow_symlink:
+      try:
+        return getFileInfo(path, followSymlink = true)
+      except OSError:
+        return getFileInfo(path, followSymlink = false)
     if info_cache.hasKey(path):
       return info_cache[path]
     else:
-      let info = getFileInfo(path)
+      let info = getFileInfo(path, followSymlink = false)
       info_cache[path] = info
       return info
-  except:
+  except OSError:
     if canfail:
-      log(&"Error: Can't read '{path}'")
-      quit(0)
+      log_err(&"Error: Can't read '{path}'")
+      quit(1)
     else:
       return FileInfo()
+
+proc get_target_info*(path:string): (bool, FileInfo) =
+  try:
+    return (true, getFileInfo(path, followSymlink = true))
+  except OSError:
+    return (false, FileInfo())
 
 proc posix_perms*(info:FileInfo): string =
   result.add([pcFile: '-', 'l', pcDir: 'd', 'l'][info.kind])
@@ -44,20 +55,33 @@ proc posix_perms*(info:FileInfo): string =
 
 proc calculate_dir*(path:string): QFile =
   let info = get_info(path)
+  if info.kind == pcLinkToDir:
+    return QFile(size: info.size, date: info.lastWriteTime.toUnix())
 
   var
     size: int64 = 0
-    date: int64 = 0
-    path = fix_path_2(path)
+    date: int64 = info.lastWriteTime.toUnix()
+    root = fix_path_2(path)
 
-  for file in walkDirRec(&"{path}"):
-    let info2 = get_info(file)
-    size += info2.size
-    let d = info2.lastWriteTime.toUnix()
-    if d > date:
-      date = d
-  
-  date = max(date, info.lastWriteTime.toUnix())
+  proc walk_stats(dir: string) =
+    try:
+      for kind, item_path in walkDir(dir, checkDir = true):
+        if kind == pcDir:
+          let dinfo = get_info(item_path)
+          let d = dinfo.lastWriteTime.toUnix()
+          if d > date:
+            date = d
+          walk_stats(item_path)
+        elif kind == pcFile:
+          let info2 = get_info(item_path)
+          size += info2.size
+          let d = info2.lastWriteTime.toUnix()
+          if d > date:
+            date = d
+    except OSError:
+      discard
+
+  walk_stats(root)
   QFile(size:size, date:date)
 
 proc format_perms*(perms:string): string = 
@@ -80,7 +104,24 @@ proc format_size*(size: int64): string =
   return &" ({size})"
 
 proc format_date*(date:int64): string =
-  let days = int( float( rightnow - date ) / 3600.0 / 24.0 )
+  let diff = rightnow - date
+  if diff < 0:
+    let days = int( float(-diff) / 3600.0 / 24.0 )
+    if days == 0:
+      return " (Today)"
+    if days < 365:
+      if days == 1:
+        return " (in 1 day)"
+      else:
+        return &" (in {days} days)"
+    else:
+      let years = int( float(days) / 365.0 )
+      if years == 1:
+        return " (in 1 year)"
+      else:
+        return &" (in {years} years)"
+
+  let days = int( float(diff) / 3600.0 / 24.0 )
   if days == 0:
     return " (Today)"
   if days < 365:
@@ -130,10 +171,13 @@ proc format_item*(file=QFile(), path="", level=0, index=0, len=0, last=false, la
   if path != "" and conf().dircount:
     scount = case file.kind
     of pcDir, pcLinkToDir:
-      var ni = 0
-      for item in walkDir(full_path):
-        inc(ni)
-      &" ({ni})"
+      try:
+        var ni = 0
+        for item in walkDir(full_path, checkDir = true):
+          inc(ni)
+        &" ({ni})"
+      except OSError:
+        " (?)"
     else: ""
 
   var c1 = get_kind_color(file.kind)
@@ -202,7 +246,7 @@ proc format_item*(file=QFile(), path="", level=0, index=0, len=0, last=false, la
   var path2 = if is_label: label
 
   elif conf().absolute: full_path else: file.path
-  let clen = prefix.len + path2.len + size.len + date.len + scount.len + perms.len
+  let clen = prefix.len + path2.runeLen + size.len + date.len + scount.len + perms.len
 
   if conf().filter != "" and conf().colors["filtermatch"].filter(x => x.len > 0).len > 0:
     let i = path2.find(conf().filter)
@@ -224,23 +268,21 @@ proc has_snippet*(file:QFile): bool =
 proc show_snippet*(full_path:string, size:int64, level:int) =
   try:
     var len = conf().snippets_length
-    if len == 0: len = 300
-    let blen = min(size, max(512, len))
-    if blen == 0: return
+    if len <= 0: len = 300
+    let blen = int(min(size, int64(max(512, len))))
+    if blen <= 0: return
     let f = open(full_path)
+    defer: f.close()
 
-    var bytes: seq[uint8]
-    for x in 0..<blen:
-      bytes.add(0)
-
-    discard f.readBytes(bytes, 0, blen)
-    f.close()
+    var buf = newString(blen)
+    let n = f.readChars(buf)
+    if n <= 0: return
 
     # Check if it's a binary file
-    for c in bytes:
-      if c == 0: return
-    
-    let sample = cast[string](bytes).substr(0, len - 1)
+    for i in 0 ..< n:
+      if buf[i] == '\0': return
+
+    let sample = buf[0 ..< min(n, len)]
     
     # Apply some filters
     let lines = sample.splitLines()
@@ -249,5 +291,5 @@ proc show_snippet*(full_path:string, size:int64, level:int) =
     # Print each line
     for line in lines:
       show_label(line, level, true)
-  except:
+  except CatchableError:
     discard

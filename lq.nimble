@@ -1,6 +1,6 @@
 # Package
 
-version       = "5.1.0"
+version       = "6.0.0"
 author        = "madprops"
 description   = "Directory listing tool"
 license       = "GPL-2.0"
@@ -11,5 +11,5 @@ skipExt       = @["nim"]
 
 # Dependencies
 
-requires "nim >= 1.0.0"
-requires "nap >= 3.0.0"
+requires "nim >= 1.6.0"
+requires "nap >= 5.2.0"

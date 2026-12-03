@@ -23,6 +23,21 @@ type AnsiKind* = enum
 
 var
   all_output* = ""
+  has_output* = false
+
+proc strip_ansi*(s: string): string =
+  result = newStringOfCap(s.len)
+  var i = 0
+  while i < s.len:
+    if s[i] == '\x1b' and i + 1 < s.len and s[i + 1] == '[':
+      i += 2
+      while i < s.len and s[i] notin {'@'..'~'}:
+        inc(i)
+      if i < s.len:
+        inc(i)
+    else:
+      result.add(s[i])
+      inc(i)
 
 proc get_ansi*(kind:string): string =
   if conf().piped or conf().no_format: return ""
@@ -100,6 +115,9 @@ proc get_ansi*(list:seq[string]): string =
 proc reset*(): string =
   get_ansi("reset")
 
+proc log_err*(s:string) =
+  stderr.writeLine(s)
+
 proc log*(s:string, last=false, linebreak=true) =
   let
     line = &"{reset()}{s}"
@@ -107,9 +125,10 @@ proc log*(s:string, last=false, linebreak=true) =
     line2 = &"{line}{lbrk}"
 
   stdout.write(line2)
+  has_output = true
 
   if conf().output != "":
-    all_output.add(line2)
+    all_output.add(strip_ansi(line2))
   
 proc toke*() =
   let spaced = not conf().list
@@ -117,14 +136,14 @@ proc toke*() =
 
 proc fix_path*(path:string): string =
   var path = expandTilde(path)
-  normalizePath(path)
   if not path.startsWith("/"):
     path = getCurrentDir().joinPath(path)
+  normalizePath(path)
   return path
 
 proc fix_path_2*(path:string): string =
   var path = expandTilde(path)
-  normalizePath(path)
   if not path.startsWith("/"):
     path = fix_path(conf().path).joinPath(path)
+  normalizePath(path)
   return path

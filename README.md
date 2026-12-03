@@ -1,11 +1,181 @@
-(Tested only on Linux)
+# lq
 
-This is a directory/file listing tool.
+![lq screenshot](https://i.imgur.com/j2C1s4z.jpg)
 
-Similar to what ls and tree do, except it doesn't have all of their features. 
+**A fast, visual directory and file listing tool written in Nim — combining compact `ls`-style views, `tree` hierarchies, regex filtering, and inline text snippets.**
 
-It has different modes to list the contents of a directory.
+*(Tested on Linux; Nix flake also targets macOS.)*
 
-It's in the [AUR](https://aur.archlinux.org/packages/lq-git).
+---
 
-![](https://i.imgur.com/j2C1s4z.jpg)
+## Features
+
+- **Multiple Layout Modes** — Compact horizontal grid (default), vertical list (`-l`), and recursive tree view (`-t`).
+- **Visual Type Distinction** — Color-coded output for directories, regular files, executables, and symlinks, with optional `[D]` / `[d]` / `[F]` / `[f]` / `[E]` / `[e]` prefixes (`-p`).
+- **Rich Metadata** — Show file sizes (`-z`), recursive directory sizes (`-Z`), directory item counts (`-c`), POSIX permissions (`-P`), and relative modification dates (`-k`, `-K`), or enable sizes and dates together with `-?` (`--info`).
+- **Substring & Regex Filtering** — Filter flat listings or pruned directory trees with `-f=<text>` or PCRE regex `-f=re:<pattern>`.
+- **Inline Text Snippets** — Preview non-empty lines from text files directly in the listing (`-s`, `-n=<length>`), automatically skipping binary files.
+- **Flexible Sorting** — Sort by name, size (`-i`, `-ii`, `-I`, `-9`), or modification date (`-d`, `-dd`, `-D`, `-0`), optionally mixing entry groups (`-m`, `-M`) or reversing order (`-r`).
+- **Single-File Inspection** — Passing a file path instead of a directory automatically shows its prefix, size, modification date, and POSIX permissions.
+- **Smart Exclusions & Pipe Safety** — Automatically skips `.git`, `.svn`, `.mypy_cache`, and `node_modules` during tree traversal, supports custom `--exclude` (`-e`), and automatically strips ANSI colors when stdout is piped/redirected or saved via `-o`.
+
+---
+
+## Usage & Examples
+
+```bash
+lq [options] [path]
+```
+
+> **Note:** Value options use `=` syntax (for example `-f=re:\.nim$` or `--max-width=100`). Multiple short flags can be combined (for example `-ltP`).
+
+```bash
+# List current directory in a compact horizontal grid
+lq
+
+# Vertical list with sizes, dates, and permissions
+lq -l -? -P
+
+# Tree view with recursive directory sizes and dates
+lq -t -? /path/to/project
+
+# Search a tree with a regex (skips .git, node_modules, etc.)
+lq -t -f=re:\.nim$ src
+
+# Show only executables inside a tree
+lq -t -3 /usr/local
+
+# Exclude custom directories (repeatable)
+lq -t -e=build -e=dist
+
+# Mix directories, files, and executables sorted by size
+lq -l -m -i -z
+
+# Preview up to 120 characters of each text file
+lq -s -n=120 src
+
+# Save clean plain-text output to a file
+lq -t -o=tree.txt
+
+# Inspect a single file
+lq src/lq.nim
+```
+
+---
+
+## Options Reference
+
+### Layout & Filtering
+
+| Flag | Short | Description |
+| :--- | :--- | :--- |
+| `--list` | `-l` | Show entries in a vertical list |
+| `--tree` | `-t` | Show directories in a recursive tree structure |
+| `--dirs` | `-1` | Only show directories |
+| `--files` | `-2` | Only show non-executable files |
+| `--execs` | `-3` | Only show executable files |
+| `--no-hidden` | `-h` | Hide dotfiles and hidden directories |
+| `--filter=<pat>` | `-f=<pat>` | Filter entries by substring, or by regex when prefixed with `re:` (e.g. `-f=re:\d+`) |
+| `--exclude=<dir>` | `-e=<dir>` | Exclude a directory name or relative path (can be repeated) |
+| `--max-width=<n>` | `-w=<n>` | Maximum horizontal width for grid mode |
+| `--output=<file>` | `-o=<file>` | Save plain-text output to a file |
+
+### Details & Formatting
+
+| Flag | Short | Description |
+| :--- | :--- | :--- |
+| `--absolute` | `-a` | Print absolute paths |
+| `--prefix` | `-p` | Show entry type prefixes (`[D]`, `[d]`, `[F]`, `[f]`, `[E]`, `[e]`) |
+| `--count` | `-c` | Count direct items inside directories |
+| `--size` | `-z` | Show file sizes |
+| `--dirsize` | `-Z` | Show recursive directory sizes |
+| `--date` | `-k` | Show relative modification date on files |
+| `--dirdate` | `-K` | Show relative modification date on directories |
+| `--permissions` | `-P` | Show POSIX permissions |
+| `--snippets` | `-s` | Show inline text file snippets (implies vertical list) |
+| `--snippets-length=<n>` | `-n=<n>` | Maximum snippet length in characters (default: `300`) |
+| `--no-format` | `-F` | Disable ANSI colors and text styles |
+
+### Sorting & Grouping
+
+| Flag | Short | Description |
+| :--- | :--- | :--- |
+| `--sizesort` | `-i` | Sort files by size (repeat as `-ii` to also sort directories by entry size) |
+| `--dirsizesort` | `-I` | Sort directories by recursive size |
+| `--datesort` | `-d` | Sort files by modification date (repeat as `-dd` to also sort directories by own mtime) |
+| `--dirdatesort` | `-D` | Sort directories by recursive modification date |
+| `--mix` | `-m` | Mix directories, files, and executables into one sorted list |
+| `--mix-files` | `-M` | Mix regular files and executables together |
+| `--reverse-sort` | `-r` | Reverse sort order |
+
+### Presets & General
+
+| Flag | Short | Description |
+| :--- | :--- | :--- |
+| `--info` | `-?` | Preset: enables `--size`, `--dirsize`, `--date`, and `--dirdate` |
+| `--allsizesort` | `-9` | Preset: enables `--sizesort` and `--dirsizesort` |
+| `--alldatesort` | `-0` | Preset: enables `--datesort` and `--dirdatesort` |
+| `--help` | | Show help and usage examples |
+| `--version` | | Show version information |
+
+---
+
+## Visual Legend
+
+| Entry Type | Prefix (`-p`) | Default Style |
+| :--- | :--- | :--- |
+| Directory | `[D]` | Blue |
+| Symlink to directory | `[d]` | Blue + underline |
+| File | `[F]` | Default |
+| Symlink to file | `[f]` | Underline |
+| Executable | `[E]` | Bright / bold |
+| Symlink to executable | `[e]` | Bright / bold + underline |
+| Metadata & tree pipes | | Dim cyan |
+| Snippets | | Green |
+
+---
+
+## Installation
+
+### Nix Flakes
+
+Run directly without installing:
+
+```bash
+nix run github:madprops/lq -- -t
+```
+
+Build locally from a clone:
+
+```bash
+git clone https://github.com/madprops/lq.git
+cd lq
+nix build
+./result/bin/lq --help
+```
+
+Enter a development shell with `nim`, `nimble`, and `pcre`:
+
+```bash
+nix develop
+```
+
+### Nimble
+
+Requires **Nim** `>= 1.6.0` and **libpcre** (PCRE1):
+
+```bash
+git clone https://github.com/madprops/lq.git
+cd lq
+nimble install
+```
+
+### Arch Linux (AUR)
+
+Available on the AUR as [`lq-git`](https://aur.archlinux.org/packages/lq-git).
+
+---
+
+## License
+
+Licensed under the **GNU General Public License v2.0** ([LICENSE](LICENSE)).
