@@ -154,7 +154,7 @@ nix build
 ./result/bin/lq --help
 ```
 
-Enter a development shell with `nim`, `nimble`, and `pcre`:
+Enter a development shell with `nim`, `nimble`, and `pcre2`:
 
 ```bash
 nix develop
@@ -162,7 +162,7 @@ nix develop
 
 ### Nimble
 
-Requires **Nim** `>= 1.6.0` and **libpcre** (PCRE1):
+Requires **Nim** `>= 1.6.0` and **libpcre2** (PCRE2, `libpcre2-8`):
 
 ```bash
 git clone https://github.com/madprops/lq.git

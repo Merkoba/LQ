@@ -1,6 +1,6 @@
 # Package
 
-version       = "6.0.0"
+version       = "7.0.0"
 author        = "madprops"
 description   = "Directory listing tool"
 license       = "GPL-2.0"

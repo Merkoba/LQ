@@ -1,7 +1,7 @@
 import std/[os, strutils, strformat, terminal, tables]
 import nap
 
-let version = "6.0.0"
+let version = "7.0.0"
 
 type Config* = ref object
   path*: string

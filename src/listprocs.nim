@@ -1,7 +1,8 @@
-import std/[os, nre, strformat, strutils, algorithm, terminal, times, tables]
+import std/[os, strformat, strutils, algorithm, terminal, times, tables]
 import config
 import listutils
 import utils
+import pcre2
 
 var
  og_path* = ""
@@ -203,7 +204,7 @@ proc list_dir*(path:string, level=0) =
         let matches = if not do_filter:
           true
         elif do_regex_filter:
-          short_path.find(filter_regex).isSome
+          short_path.contains(filter_regex)
         else:
           short_path.contains(filter)
 
@@ -253,8 +254,7 @@ proc list_dir*(path:string, level=0) =
     else:
       if do_filter:
         if do_regex_filter:
-          let m = fpath.find(filter_regex)
-          if m.isNone: return false
+          if not fpath.contains(filter_regex): return false
         else:
           if not fpath.contains(filter):
             return false
