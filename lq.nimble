@@ -12,4 +12,4 @@ skipExt       = @["nim"]
 # Dependencies
 
 requires "nim >= 1.6.0"
-requires "nap >= 5.2.0"
+requires "nap >= 6.0.0"
