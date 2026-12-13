@@ -26,8 +26,8 @@
           nap = pkgs.fetchFromGitHub {
             owner = "madprops";
             repo = "nap";
-            rev = "v5.2.0";
-            hash = "sha256-nxke1eOQZgl3kTF5EOnOXTMKd0H7di/cVvIueorXxj4=";
+            rev = "v6.0.0";
+            hash = "sha256-G3iss1nBS0Q8aOrI4LY6cbIJRWZpuPluvsE259pHNFI=";
           };
 
         in {
